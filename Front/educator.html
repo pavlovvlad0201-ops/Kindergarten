@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Кабінет Вихователя</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .card-header { font-weight: bold; }
+        .table-responsive { background: white; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-dark bg-info shadow mb-4">
+        <div class="container">
+            <span class="navbar-brand mb-0 h1"> Кабінет Вихователя</span>
+            <button onclick="logout()" class="btn btn-outline-light btn-sm">Вийти</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div id="alertBox" class="alert" style="display:none;"></div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span id="groupNameTitle">Завантаження...</span>
+                <span class="badge bg-light text-primary" id="groupAgeBadge"></span>
+            </div>
+            <div class="card-body">
+                
+                <h5 class="text-secondary mb-3">Список дітей у вашій групі:</h5>
+                
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ПІБ Дитини</th>
+                                <th>Дата народження</th>
+                                <th>Стать</th>
+                                <th style="width: 40%;">Інформація про батьків</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kidsTableBody">
+                            </tbody>
+                    </table>
+                </div>
+                
+                <p id="emptyMessage" class="text-center text-muted mt-3" style="display:none;">
+                    У цій групі поки немає зарахованих дітей.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+
+        function showAlert(msg, type = 'danger') {
+            const el = document.getElementById('alertBox');
+            if(el) {
+                el.textContent = msg;
+                el.className = `alert alert-${type}`;
+                el.style.display = 'block';
+            } else {
+                alert(msg);
+            }
+        }
+
+        async function loadMyGroup() {
+            const token = localStorage.getItem('token');
+            if (!token) return window.location.href = 'index.html';
+
+            try {
+                // 1. Хто я?
+                const meRes = await fetch(`${API_URL}/auth/me`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const me = await meRes.json();
+
+                // 2. Моя група
+                const groupsRes = await fetch(`${API_URL}/groups`);
+                const groups = await groupsRes.json();
+                const myGroup = groups.find(g => g.educatorId === me.id);
+
+                if (!myGroup) {
+                    document.getElementById('groupNameTitle').textContent = 'Ви ще не призначені на групу';
+                    document.getElementById('emptyMessage').textContent = 'Зверніться до адміністратора для призначення.';
+                    document.getElementById('emptyMessage').style.display = 'block';
+                    return;
+                }
+
+                document.getElementById('groupNameTitle').textContent = `Група "${myGroup.name}"`;
+                document.getElementById('groupAgeBadge').textContent = `Вік: ${myGroup.ageRange}`;
+
+               
+                const kidsRes = await fetch(`${API_URL}/children`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const allKids = await kidsRes.json();
+
+                const myKids = allKids.filter(child => 
+                    child.groupName === myGroup.name && child.status === 'active'
+                );
+
+                const tbody = document.getElementById('kidsTableBody');
+                tbody.innerHTML = '';
+
+                if (myKids.length === 0) {
+                    document.getElementById('emptyMessage').style.display = 'block';
+                    return;
+                }
+
+                myKids.forEach(child => {
+                    
+                    const parent = child.parents && child.parents[0] ? child.parents[0] : null;
+                    
+                    let parentInfoHtml = '<span class="text-muted">Дані відсутні</span>';
+
+                    if (parent) {
+                        
+                        const phone = parent.phone ? `<span class="badge bg-success"> ${parent.phone}</span>` : '<span class="badge bg-secondary">Без телефону</span>';
+                        const job = parent.job ? `<br><small>${parent.job}</small>` : '';
+                        const city = parent.city ? `<br><small> ${parent.city}, ${parent.street || ''}</small>` : '';
+
+                        parentInfoHtml = `
+                            <strong>${parent.fullName}</strong>
+                            <br><small class="text-muted">${parent.email}</small>
+                            <div class="mt-1">${phone} ${job} ${city}</div>
+                        `;
+                    }
+                    
+                    let genderIcon = child.gender === 'male' ? ' Хлопчик' : (child.gender === 'female' ? ' Дівчинка' : '❓');
+
+                    tbody.innerHTML += `
+                        <tr>
+                            <td class="fw-bold">${child.fullName}</td>
+                            <td>${child.dateOfBirth}</td>
+                            <td>${genderIcon}</td>
+                            <td>${parentInfoHtml}</td>
+                        </tr>
+                    `;
+                });
+
+            } catch (e) {
+                console.error(e);
+                showAlert('Помилка завантаження даних');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+
+        loadMyGroup();
+    </script>
+</body>
+</html>

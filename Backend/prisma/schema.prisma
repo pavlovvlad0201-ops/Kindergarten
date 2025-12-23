@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 1. Користувач (Батько, Адмін, Вихователь)
+model User {
+  id        Int      @id @default(autoincrement())
+  fullName  String
+  email     String   @unique
+  password  String
+  role      String   @default("parent") // "admin", "parent", "educator"
+  createdAt DateTime @default(now())
+
+  // 🔥 НОВІ ПОЛЯ (Інформація про батьків)
+  phone       String?
+  city        String?
+  street      String?
+  job         String?
+  dateOfBirth String?
+
+  children  Child[]
+  
+  // 👇 ТУТ БУЛА ПОМИЛКА
+  // Оскільки вихователь може вести КІЛЬКА груп, тут має бути масив
+  groups    Group[] 
+}
+
+// 2. Група
+model Group {
+  id          Int      @id @default(autoincrement())
+  name        String
+  ageRange    String?
+
+  // Зв'язок з Вихователем
+  // Тут немає @unique, отже один User може бути тут багато разів (у різних групах)
+  educatorId  Int?     
+  educator    User?    @relation(fields: [educatorId], references: [id])
+  
+  children    Child[]
+}
+
+// 3. Дитина
+model Child {
+  id          Int      @id @default(autoincrement())
+  fullName    String
+  dateOfBirth String
+  gender      String?
+  status      String   @default("pending")
+
+  parentId    Int
+  parent      User     @relation(fields: [parentId], references: [id])
+
+  groupId     Int?
+  group       Group?   @relation(fields: [groupId], references: [id])
+}
+
+ 
